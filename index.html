@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sync</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root { color-scheme: light dark; }
+    body {
+      margin: 0;
+      font: 1rem/1.5 system-ui, sans-serif;
+      color: var(--tg-theme-text-color, CanvasText);
+      background: var(--tg-theme-bg-color, Canvas);
+    }
+    main { max-width: 32rem; margin: auto; padding: 2rem 1.25rem; }
+    h1 { margin: 0 0 .75rem; }
+    p { margin: 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Sync</h1>
+    <p>Каталог пока пуст.</p>
+  </main>
+  <script>window.Telegram?.WebApp?.ready();</script>
+</body>
+</html>
