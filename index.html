@@ -19,7 +19,7 @@
     .cover {
       position: relative;
       margin: 0 auto 20px;
-      width: min(100%, 47vh);
+      width: min(100%, 30vh);
       aspect-ratio: 1;
       overflow: hidden;
       border-radius: 16px;
@@ -37,23 +37,64 @@
     h2 { margin: 0; font-size: 26px; letter-spacing: -.8px }
     p { margin: 3px 0 18px; color: #c1bed3 }
     audio { display: block; width: 100%; color-scheme: dark }
+    label { display: block; font-weight: 600; margin-bottom: 6px }
+    input {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid #625c77;
+      border-radius: 9px;
+      background: #1b1b25;
+      color: inherit;
+      font: inherit;
+    }
+    ul { list-style: none; margin: 12px 0 20px; padding: 0 }
+    li + li { margin-top: 5px }
+    li button {
+      width: 100%;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      padding: 8px 12px;
+      color: inherit;
+      background: #1b1b25;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    li button[aria-current="true"] { border-color: #bbacff }
+    li span { display: block; color: #c1bed3; font-size: .85rem }
   </style>
 </head>
 <body>
   <main>
     <h1>Sync</h1>
     <p role="status">Проверяем вход…</p>
-    <section hidden>
-      <div class="cover" aria-hidden="true"></div>
-      <h2>После заката</h2>
-      <p>Sync · Демо</p>
-      <audio controls preload="metadata" aria-label="После заката"></audio>
+    <section id="catalog" hidden>
+      <label for="search">Поиск по названию или исполнителю</label>
+      <input id="search" type="search" autocomplete="off">
+      <p id="empty" role="status" hidden>Треки не найдены.</p>
+      <ul id="tracks" aria-label="Каталог треков"></ul>
+      <section id="now-playing" aria-label="Плеер">
+        <div class="cover" aria-hidden="true"></div>
+        <h2 id="track-title"></h2>
+        <p id="track-artist"></p>
+        <audio controls preload="metadata" aria-labelledby="track-title"></audio>
+        <p id="playback-error" role="status" hidden></p>
+      </section>
     </section>
   </main>
   <script>
     const app = window.Telegram?.WebApp
     const statusLine = document.querySelector('[role=status]')
     const player = document.querySelector('audio')
+    const search = document.querySelector('#search')
+    const list = document.querySelector('#tracks')
+    const playbackError = document.querySelector('#playback-error')
+    const tracks = [
+      { title: 'После заката', artist: 'Sync', file: 'demo.mp3' },
+      { title: 'Окна в дождь', artist: 'Sync', file: 'rain.mp3' },
+      { title: 'Низкая орбита', artist: 'Sync', file: 'orbit.mp3' },
+    ]
+    let activeTrack
     app?.ready()
     app?.expand()
     const encoder = new TextEncoder()
@@ -84,6 +125,52 @@
       return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('') === pilotHash
     }
 
+    function renderCatalog() {
+      const terms = search.value.toLocaleLowerCase('ru').trim().split(/\s+/)
+      const matches = tracks.filter(track => {
+        const searchable = (track.title + ' ' + track.artist).toLocaleLowerCase('ru')
+        return terms.every(term => searchable.includes(term))
+      })
+      list.replaceChildren()
+      for (const track of matches) {
+        const item = document.createElement('li')
+        const button = document.createElement('button')
+        button.dataset.file = track.file
+        button.textContent = track.title
+        if (track === activeTrack) button.setAttribute('aria-current', 'true')
+        const artist = document.createElement('span')
+        artist.textContent = track.artist
+        button.append(artist)
+        button.addEventListener('click', () => selectTrack(track, true))
+        item.append(button)
+        list.append(item)
+      }
+      document.querySelector('#empty').hidden = matches.length > 0
+    }
+
+    function selectTrack(track, play = false) {
+      if (track !== activeTrack || player.error) {
+        player.pause()
+        activeTrack = track
+        document.querySelector('#track-title').textContent = track.title
+        document.querySelector('#track-artist').textContent = track.artist
+        playbackError.hidden = true
+        player.src = './' + track.file
+        for (const button of list.querySelectorAll('button')) {
+          if (button.dataset.file === track.file) button.setAttribute('aria-current', 'true')
+          else button.removeAttribute('aria-current')
+        }
+      }
+      if (play) player.play().catch(error => {
+        if (error.name !== 'AbortError' && activeTrack === track) showPlaybackError()
+      })
+    }
+
+    function showPlaybackError() {
+      playbackError.textContent = 'Не удалось воспроизвести трек. Выбери его ещё раз.'
+      playbackError.hidden = false
+    }
+
     async function start() {
       if (!app?.initData) {
         statusLine.textContent = 'Открой Sync через @SyncRusMusicBot в Telegram.'
@@ -99,12 +186,11 @@
           if (!response.ok) throw new Error()
         }
         statusLine.hidden = true
-        document.querySelector('section').hidden = false
-        player.onerror = () => {
-          statusLine.textContent = 'Не удалось загрузить трек. Открой Sync заново.'
-          statusLine.hidden = false
-        }
-        player.src = './demo.mp3'
+        document.querySelector('#catalog').hidden = false
+        search.addEventListener('input', renderCatalog)
+        player.addEventListener('error', showPlaybackError)
+        selectTrack(tracks[0])
+        renderCatalog()
       } catch {
         statusLine.textContent = 'Не удалось проверить вход. Обнови Telegram и открой Sync заново.'
       }
