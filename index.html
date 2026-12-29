@@ -6,23 +6,110 @@
   <title>Sync</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
-    :root { color-scheme: light dark; }
+    * { box-sizing: border-box }
     body {
       margin: 0;
-      font: 1rem/1.5 system-ui, sans-serif;
-      color: var(--tg-theme-text-color, CanvasText);
-      background: var(--tg-theme-bg-color, Canvas);
+      background: #101117;
+      color: #f7f6fc;
+      font: 16px/1.45 system-ui, sans-serif;
     }
-    main { max-width: 32rem; margin: auto; padding: 2rem 1.25rem; }
-    h1 { margin: 0 0 .75rem; }
-    p { margin: 0; }
+    main { max-width: 430px; margin: auto; padding: 18px 24px 28px }
+    h1 { font-size: 21px; letter-spacing: -.8px; margin: 0 0 20px }
+    h1::before { content: 'ı❘ı'; color: #bbacff; margin-right: 8px }
+    .cover {
+      position: relative;
+      margin: 0 auto 20px;
+      width: min(100%, 47vh);
+      aspect-ratio: 1;
+      overflow: hidden;
+      border-radius: 16px;
+      background: radial-gradient(circle at 54% 50%, #fff8cc 0 15%, transparent 15.4%),
+        linear-gradient(#38238a, #a684fa 30%, #ff977b 57%, #382984 58%, #131633);
+    }
+    .cover::after {
+      content: '';
+      position: absolute;
+      inset: 56% -10% -30%;
+      background: repeating-radial-gradient(ellipse at 52% 0%, #ffc1af 0 1px, transparent 2px 11px);
+      transform: perspective(90px) rotateX(42deg);
+      transform-origin: top;
+    }
+    h2 { margin: 0; font-size: 26px; letter-spacing: -.8px }
+    p { margin: 3px 0 18px; color: #c1bed3 }
+    audio { display: block; width: 100%; color-scheme: dark }
   </style>
 </head>
 <body>
   <main>
     <h1>Sync</h1>
-    <p>Каталог пока пуст.</p>
+    <p role="status">Проверяем вход…</p>
+    <section hidden>
+      <div class="cover" aria-hidden="true"></div>
+      <h2>После заката</h2>
+      <p>Sync · Демо</p>
+      <audio controls preload="metadata" aria-label="После заката"></audio>
+    </section>
   </main>
-  <script>window.Telegram?.WebApp?.ready();</script>
+  <script>
+    const app = window.Telegram?.WebApp
+    const statusLine = document.querySelector('[role=status]')
+    const player = document.querySelector('audio')
+    app?.ready()
+    app?.expand()
+    const encoder = new TextEncoder()
+    const botId = '9276063546'
+    const pilotHash = '3a226e3a66aeda47e08f161a424705f00f196b8d12e60ed12207a107850cb182'
+    const telegramKey = 'e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d'
+
+    async function verifyLaunch(raw) {
+      const fields = new URLSearchParams(raw)
+      if (new Set(fields.keys()).size !== fields.size) return false
+      const age = Math.floor(Date.now() / 1000) - Number(fields.get('auth_date'))
+      if (!Number.isInteger(age) || age < -30 || age > 300) return false
+      const signature = fields.get('signature') ?? ''
+      if (!/^[\w-]{86}(==)?$/.test(signature)) return false
+      fields.delete('hash')
+      fields.delete('signature')
+      fields.sort()
+      const lines = Array.from(fields, ([name, value]) => name + '=' + value)
+      const payload = encoder.encode(botId + ':WebAppData\n' + lines.join('\n'))
+      const bytes = Uint8Array.from(telegramKey.match(/../g), pair => parseInt(pair, 16))
+      const key = await crypto.subtle.importKey('raw', bytes, 'Ed25519', false, ['verify'])
+      const binary = atob(signature.replace(/-/g, '+').replace(/_/g, '/'))
+      const proof = Uint8Array.from(binary, char => char.charCodeAt(0))
+      if (!await crypto.subtle.verify('Ed25519', key, proof, payload)) return false
+      const id = JSON.parse(fields.get('user'))?.id
+      if (!Number.isSafeInteger(id)) return false
+      const digest = await crypto.subtle.digest('SHA-256', encoder.encode(String(id)))
+      return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('') === pilotHash
+    }
+
+    async function start() {
+      if (!app?.initData) {
+        statusLine.textContent = 'Открой Sync через @SyncRusMusicBot в Telegram.'
+        return
+      }
+      try {
+        if (!await verifyLaunch(app.initData)) {
+          statusLine.textContent = 'Вход отклонён. Открой приложение заново с аккаунта участника теста.'
+          return
+        }
+        if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+          const response = await fetch('/session', { method: 'POST', body: app.initData })
+          if (!response.ok) throw new Error()
+        }
+        statusLine.hidden = true
+        document.querySelector('section').hidden = false
+        player.onerror = () => {
+          statusLine.textContent = 'Не удалось загрузить трек. Открой Sync заново.'
+          statusLine.hidden = false
+        }
+        player.src = './demo.mp3'
+      } catch {
+        statusLine.textContent = 'Не удалось проверить вход. Обнови Telegram и открой Sync заново.'
+      }
+    }
+    start()
+  </script>
 </body>
 </html>
